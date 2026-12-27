@@ -1,69 +1,100 @@
-import Image from "next/image";
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { TEMPLATES } from "@/lib/engine";
+import Results from "./components/Results";
+
+const box = "mt-1 w-full rounded border bg-transparent p-2";
 
 export default function Home() {
+  const [form, setForm] = useState({
+    name: "My workload", users: 100, storageGb: 50, transferGb: 100,
+    osControl: false, onCampus: false, shared: false,
+    traffic: TEMPLATES["college ERP"],
+  });
+  const [result, setResult] = useState(null);
+  const [savedId, setSavedId] = useState("");
+  const [error, setError] = useState("");
+
+  const set = (key, value) => {
+    setForm({ ...form, [key]: value });
+    setResult(null);
+    setSavedId("");
+  };
+
+  async function send(url) {
+    setError("");
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      return data;
+    } catch (e) {
+      setError(e.message);
+      return null;
+    }
+  }
+
+  const calculate = async () => setResult(await send("/api/estimate"));
+  const save = async () => setSavedId((await send("/api/scenarios"))?.id || "");
+
+  const field = (key, label, type = "number") => (
+    <label className="block">
+      {label}
+      <input type={type} min="0" className={box} value={form[key]} onChange={(e) => set(key, e.target.value)} />
+    </label>
+  );
+
+  const check = (key, label) => (
+    <label className="flex gap-2">
+      <input type="checkbox" checked={form[key]} onChange={(e) => set(key, e.target.checked)} />
+      {label}
+    </label>
+  );
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <>
+      <h1 className="text-2xl font-bold">How should you run your workload?</h1>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {field("name", "Scenario name", "text")}
+        {field("users", "Users")}
+        {field("storageGb", "Storage (GB)")}
+        {field("transferGb", "Data transfer out per month (GB)")}
+      </div>
+      <div className="mt-4 space-y-2">
+        {check("osControl", "OS-level control is needed")}
+        {check("onCampus", "Data must stay on campus")}
+        {check("shared", "Shared by several colleges or organisations")}
+      </div>
+
+      <h2 className="mt-6 font-bold">Traffic over 24 hours (requests per second)</h2>
+      <div className="mt-2 flex gap-2 print:hidden">
+        {Object.keys(TEMPLATES).map((t) => (
+          <button key={t} className="rounded border px-3 py-1" onClick={() => set("traffic", TEMPLATES[t])}>{t}</button>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
+        {form.traffic.map((value, h) => (
+          <label key={h} className="text-xs">
+            Hour {h}
+            <input type="number" min="0" className={box} value={value}
+              onChange={(e) => set("traffic", form.traffic.map((v, i) => (i === h ? e.target.value : v)))} />
+          </label>
+        ))}
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-3 print:hidden">
+        <button className="rounded bg-blue-600 px-4 py-2 text-white" onClick={calculate}>Calculate</button>
+        <button className="rounded border px-4 py-2" onClick={save}>Save scenario</button>
+        {result && <button className="rounded border px-4 py-2" onClick={() => window.print()}>Export PDF</button>}
+      </div>
+      {error && <p className="mt-3 text-red-500">{error}</p>}
+      {savedId && <p className="mt-3">Saved. Share this link: <Link className="underline" href={`/scenario/${savedId}`}>/scenario/{savedId}</Link></p>}
+      {result && <Results result={result} />}
+    </>
   );
 }
